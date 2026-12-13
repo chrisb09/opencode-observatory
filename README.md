@@ -75,19 +75,22 @@ Open **http://localhost:7692** in your browser and sign in. Go to **Settings** t
 The `/public` page offers a live, read-only aggregate dashboard and a separately
 labeled synthetic workspace for exploring detailed views. Public analytics are
 **disabled by default**. To enable them, explicitly configure one workspace ID
-as `PUBLIC_ANALYTICS_TENANT_ID`; it must be a user UUID, not an API key. Set
-`PUBLIC_ANALYTICS_PROVIDER_LABELS` and `PUBLIC_ANALYTICS_MODEL_LABELS` to JSON
-objects mapping internal identifiers to approved public labels. Model keys use
-`provider/model` syntax. Unmapped identifiers are grouped as `Other` rather than
-published. Review labels before enabling: their values are visible to anyone.
-Compose deployments can put these non-secret settings in a local, git-ignored
-`compose.override.yaml`, so ordinary Compose rebuilds retain the configuration:
+as `PUBLIC_ANALYTICS_TENANT_ID`; it must be a user UUID, not an API key. Every
+provider and model in that workspace is then published by its raw identifier.
+`PUBLIC_ANALYTICS_PROVIDER_LABELS` and `PUBLIC_ANALYTICS_MODEL_LABELS` are
+optional JSON display overrides, not allowlists; unmapped identifiers remain
+visible. Model keys use `provider/model` syntax. Review raw provider and model
+names before enabling: internal deployment aliases or infrastructure names are
+visible to anyone. Compose deployments can put these non-secret settings in a
+local, git-ignored `compose.override.yaml`, so ordinary Compose rebuilds retain
+the configuration:
 
 ```yaml
 services:
   app:
     environment:
       PUBLIC_ANALYTICS_TENANT_ID: "workspace-uuid-here"
+      # Optional display overrides:
       PUBLIC_ANALYTICS_PROVIDER_LABELS: '{"openai":"OpenAI"}'
       PUBLIC_ANALYTICS_MODEL_LABELS: '{"openai/example-model":"Example Model"}'
 ```
@@ -99,7 +102,8 @@ values. These totals and activity patterns are public and visitors can retain
 snapshots to build a longer history. Recorded cost is not a bill, and market
 value is an estimated API equivalent. Accounts, credential fingerprints,
 machines, sessions, prompts and other detailed records are not included in the
-live public API. Detailed attempt and context-utilization statistics are unavailable
+live public API. Provider and model identifiers are included, using raw names
+unless optional display overrides are configured. Detailed attempt and context-utilization statistics are unavailable
 in the live view; the sample workspace is fictional and is never mixed with live
 data. Keep your reverse proxy's private-route protections and configure trusted
 proxies carefully when using IP-based rate limiting.

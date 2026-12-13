@@ -9,8 +9,10 @@ const OTHER = "Other";
 const WEEK_MS = 7 * 86400000;
 const HOUR_MS = 3600000;
 const MAX_LABELS = 64;
+const MAX_NAME = 120;
 const MAX_IN_FLIGHT = 2;
 const CONTROL = /[\u0000-\u001f\u007f]/;
+const CONTROL_GLOBAL = /[\u0000-\u001f\u007f]/g;
 
 export class PublicAnalyticsUnavailable extends Error {
   constructor(readonly retryAfterSeconds = 30, message = "Public analytics are temporarily unavailable") { super(message); }
@@ -41,8 +43,10 @@ function labelMap(name: string): Map<string, string> | null {
   return map;
 }
 
-// Environment opt-in. A missing or invalid tenant disables the endpoint. A
-// malformed label map also disables it rather than falling back to raw names.
+// Environment opt-in. A missing or invalid tenant disables the endpoint. Label
+// maps are optional display overrides, not allowlists: unmapped identifiers are
+// published as-is. A malformed map still disables the endpoint rather than
+// silently exposing something different from the configured labels.
 export function publicConfig(): PublicConfig | null {
   const tenant = process.env.PUBLIC_ANALYTICS_TENANT_ID?.trim();
   if (!tenant || !z.string().uuid().safeParse(tenant).success) return null;
@@ -59,7 +63,7 @@ const timestamp = z.union([
   z.string().regex(/^(?:0|[1-9][0-9]{0,15})$/, "Expected an integer timestamp").transform(Number).refine(Number.isSafeInteger, "Expected a safe integer timestamp"),
   z.number().int().nonnegative().safe(),
 ]);
-const label = z.string().trim().min(1).max(80).refine(value => !CONTROL.test(value), "Invalid label");
+const label = z.string().trim().min(1).max(MAX_NAME).refine(value => !CONTROL.test(value), "Invalid label");
 const PublicQuerySchema = z.object({
   from: timestamp.optional(),
   to: timestamp.optional(),
@@ -69,9 +73,16 @@ const PublicQuerySchema = z.object({
 }).strict();
 type PublicQuery = z.infer<typeof PublicQuerySchema>;
 
+function displayName(value: unknown) {
+  if (typeof value !== "string") return OTHER;
+  const clean = value.replace(CONTROL_GLOBAL, " ").trim();
+  if (!clean) return OTHER;
+  return clean.length > MAX_NAME ? `${clean.slice(0, MAX_NAME - 1)}…` : clean;
+}
+
 const identityKey = (dimensions: Pick<UsageDimensions, "provider" | "model">, config: PublicConfig) => {
-  const provider = config.providerLabels.get(dimensions.provider) ?? OTHER;
-  const model = config.modelLabels.get(`${dimensions.provider}/${dimensions.model}`) ?? OTHER;
+  const provider = displayName(config.providerLabels.get(dimensions.provider) ?? dimensions.provider);
+  const model = displayName(config.modelLabels.get(`${dimensions.provider}/${dimensions.model}`) ?? dimensions.model);
   return { provider, model, id: `${provider}/${model}` };
 };
 
@@ -108,8 +119,7 @@ function publicAnalysis(buckets: UsageBucket[], from: number, to: number, query:
   const providerMeta = new Map<string, { label: string }>(), modelMeta = new Map<string, { label: string; provider: string }>();
   for (const row of buckets) {
     const identity = identityKey(row.dimensions, config);
-    // Filters are applied after explicit publication so raw identifiers are
-    // never accepted as query values and can never be reflected in a result.
+    // Filters match published labels. Unknown values simply match nothing.
     if (!matches(identity, query)) continue;
     const time = bucketTime(row.time, bucket);
     summary.addBucket(row, true);
@@ -149,10 +159,6 @@ export async function publicAnalytics(input: unknown, options: { now?: number } 
   const config = publicConfig();
   if (!config) throw new HttpError(404, "Not found");
   const query = PublicQuerySchema.parse(input);
-  const allowedProviders = new Set([...config.providerLabels.values(), OTHER]);
-  const allowedModels = new Set([...config.modelLabels.values(), OTHER]);
-  if (query.provider && !allowedProviders.has(query.provider)) throw new HttpError(400, "Unknown public provider filter");
-  if (query.model && !allowedModels.has(query.model)) throw new HttpError(400, "Unknown public model filter");
   const now = options.now ?? Date.now();
   const requestedTo = query.to ?? now, requestedFrom = query.from ?? Math.max(requestedTo - WEEK_MS, now - WEEK_MS);
   if (requestedTo > now) throw new HttpError(400, "to must not be in the future");

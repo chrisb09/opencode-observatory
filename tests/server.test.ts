@@ -503,7 +503,7 @@ describe.skipIf(!enabled)("PostgreSQL end-to-end API and MCP",()=>{
       });
     });
 
-    test("publishes only explicitly mapped provider and model labels, hides identities, and honors safe filters",async()=>{
+    test("publishes every provider and model without an allowlist, hides identities, and honors filters",async()=>{
       const now=Date.now(),installationId=randomUUID(),session=`ses_public_${randomUUID()}`;
       const base=event().data;
       const mappedOpenai=event({installationId,sessionId:session,entityId:"pub_openai",machine:"private-machine",observedAt:now-3*3600000,data:{...base,provider:"openai",model:"test-model",account:"hmac:leak-account",credential:"hmac:leak-key"}});
@@ -524,9 +524,9 @@ describe.skipIf(!enabled)("PostgreSQL end-to-end API and MCP",()=>{
         expect(Object.keys(body.contextPercentiles).sort()).toEqual(["p50_ratio","p95_ratio"]);
         expect(body.summary.calls).toBe(3);
         expect(body.summary.account_count).toBeUndefined();expect(body.summary.credential_count).toBeUndefined();
-        expect(body.providerGroups.map((group:any)=>group.label).sort()).toEqual(["Google","OpenAI","Other"].sort());
-        expect(body.providerGroups.map((group:any)=>group.id)).not.toContain("local-endpoint");
-        expect(body.modelGroups.map((group:any)=>group.label).sort()).toEqual(["Gemini 3.8 Flash","Other","Test Model"].sort());
+        expect(body.providerGroups.map((group:any)=>group.label).sort()).toEqual(["Google","OpenAI","local-endpoint"].sort());
+        expect(body.providerGroups.map((group:any)=>group.id)).toContain("local-endpoint");
+        expect(body.modelGroups.map((group:any)=>group.label).sort()).toEqual(["Gemini 3.8 Flash","Test Model","private-model"].sort());
         expect(body.groups[0]).toBeDefined();
         expect(Object.keys(body.groups[0]).sort()).toEqual(["id","label","provider",...metrics].sort());
         expect(Object.keys(body.providerGroups[0]).sort()).toEqual(["id","label",...metrics].sort());
@@ -536,13 +536,26 @@ describe.skipIf(!enabled)("PostgreSQL end-to-end API and MCP",()=>{
         expect(body.contextDistribution).toEqual([]);
         expect(body.contextPercentiles.p50_ratio).toBeNull();
         const text=JSON.stringify(body);
-        for(const secret of ["local-endpoint","private-model","private-machine","hmac:leak-account","hmac:leak-key",userC,keyC,"account_count","credential_count","accountGroups","credentialGroups"])expect(text).not.toContain(secret);
+        for(const secret of ["private-machine","hmac:leak-account","hmac:leak-key",userC,keyC,"account_count","credential_count","accountGroups","credentialGroups"])expect(text).not.toContain(secret);
         const openai=(await app.inject("/api/public/analytics?provider=OpenAI")).json();expect(openai.summary.calls).toBe(1);expect(openai.groups.map((g:any)=>g.label)).toEqual(["Test Model"]);
-        const other=(await app.inject("/api/public/analytics?model=Other")).json();expect(other.summary.calls).toBe(1);expect(other.providerGroups.map((g:any)=>g.label)).toEqual(["Other"]);
-        const intersection=(await app.inject("/api/public/analytics?provider=OpenAI&model=Other")).json();expect(intersection.summary.calls).toBe(0);
-        for(const url of ["/api/public/analytics?provider=local-endpoint","/api/public/analytics?model=private-model","/api/public/analytics?account=hmac%3Aleak-account","/api/public/analytics?machine=private-machine","/api/public/analytics?groupBy=account","/api/public/analytics?foo=1"]){
+        const privateModel=(await app.inject("/api/public/analytics?model=private-model")).json();expect(privateModel.summary.calls).toBe(1);expect(privateModel.providerGroups.map((g:any)=>g.label)).toEqual(["local-endpoint"]);
+        const intersection=(await app.inject("/api/public/analytics?provider=OpenAI&model=private-model")).json();expect(intersection.summary.calls).toBe(0);
+        for(const url of ["/api/public/analytics?account=hmac%3Aleak-account","/api/public/analytics?machine=private-machine","/api/public/analytics?groupBy=account","/api/public/analytics?foo=1"]){
           expect((await app.inject(url)).statusCode).toBe(400);
         }
+      });
+    });
+
+    test("requires only the tenant opt-in and publishes raw identifiers without label maps",async()=>{
+      const now=Date.now(),installationId=randomUUID(),session=`ses_raw_${randomUUID()}`,base=event().data;
+      expect((await app.inject({method:"POST",url:"/api/ingest",headers:bearer(keyC),payload:{events:[event({installationId,sessionId:session,entityId:"pub_raw",observedAt:now-2*3600000,data:{...base,provider:"raw-provider",model:"raw-model"}})]}})).statusCode).toBe(200);
+      await settle();
+      await withEnv({PUBLIC_ANALYTICS_TENANT_ID:userC,PUBLIC_ANALYTICS_PROVIDER_LABELS:undefined,PUBLIC_ANALYTICS_MODEL_LABELS:undefined},async()=>{
+        const body=(await app.inject("/api/public/analytics")).json();
+        expect(body.providerGroups.map((group:any)=>group.label)).toContain("raw-provider");
+        expect(body.modelGroups.map((group:any)=>group.label)).toContain("raw-model");
+        const filtered=(await app.inject("/api/public/analytics?provider=raw-provider&model=raw-model")).json();
+        expect(filtered.summary.calls).toBe(1);
       });
     });
 
@@ -571,7 +584,7 @@ describe.skipIf(!enabled)("PostgreSQL end-to-end API and MCP",()=>{
           {model:"Boundary Model",from:"1.5"},
           {model:"Boundary Model",from:"0x10"},
           {model:"Boundary Model",groupBy:"account"},
-          {model:"Boundary Model",provider:"local-endpoint"},
+          {model:"Boundary Model",provider:"x".repeat(121)},
         ]){const url=publicUrl(query),status=(await app.inject(url)).statusCode;if(status!==400)throw new Error(`Expected 400 for ${url}, got ${status}`);}
       });
     });
