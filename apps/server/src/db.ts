@@ -106,7 +106,10 @@ export async function migrate() {
         ('gemini-4-argon-contributor', 2.00, 10.00, 0.10, 0.00),
         ('gemini-4-hydrogen', 1.50, 7.50, 0.075, 0.00),
         ('gemini-4-hydrogen-sonar', 1.50, 7.50, 0.075, 0.00),
+        -- Helium succeeds Hydrogen at the same published Standard text rates.
+        ('gemini-helium', 1.50, 7.50, 0.075, 0.00),
         ('gemini-4-neon', 3.00, 15.00, 0.15, 0.00),
+        ('gemini-4-carbon', 4.00, 20.00, 0.20, 0.00),
         ('gemini-3.8-flash', 0.75, 3.75, 0.075, 0.75),
         -- Tiered/locally served identifiers use a nearby standard-model reference.
         ('gemini-3.8-flash-tiered', 0.75, 3.75, 0.075, 0.75),
@@ -141,6 +144,7 @@ export async function migrate() {
         ('gpt-6.2-astra', 8.00, 40.00, 0.40, 10.00),
         -- Standard (<272k) rates; long-context requests bill $16/$60.
         ('gpt-6.3-astra', 8.00, 40.00, 0.40, 10.00),
+        ('gpt-6.3-astra-fast', 16.00, 80.00, 0.80, 20.00),
         ('gpt-6.1-sol', 2.00, 10.00, 0.10, 2.50),
         ('gpt-6.1-terra', 1.00, 5.00, 0.05, 1.25),
         ('gpt-6-astra', 10.00, 50.00, 1.00, 12.50),
@@ -152,11 +156,13 @@ export async function migrate() {
         ('grok-4.7', 2.00, 6.00, 0.50, 0.00),
         ('glm-5.3-flash', 0.15, 0.50, 0.03, 0.15),
         ('90 - glm-5.3-flash on juwels booster', 0.15, 0.50, 0.03, 0.15),
+        ('glm-5.3-fast', 2.80, 8.80, 0.52, 2.80),
         ('glm-5.4', 1.40, 4.40, 0.26, 1.40),
         ('glm-5.3', 1.40, 4.40, 0.26, 1.40),
         -- Mistral's names for the same Z.ai models: docs.mistral.ai/models/zai-glm-5-3-flash
         ('zai-glm-5-3-flash', 0.15, 0.50, 0.03, 0.15),
         ('zai-glm-5-3-flash-vibe', 0.15, 0.50, 0.03, 0.15),
+        ('zai-glm-5-3-fast', 2.80, 8.80, 0.52, 2.80),
         ('zai-glm-5-3', 1.40, 4.40, 0.14, 1.40),
         ('zai-glm-5-4', 1.40, 4.40, 0.26, 1.40),
         ('glm-5.2', 1.40, 4.40, 0.26, 1.40),
@@ -174,16 +180,28 @@ export async function migrate() {
         -- https://api-docs.deepseek.com/quick_start/pricing
         ('deepseek-v4.1-flash-1017', 0.15, 0.60, 0.003, 0.15),
         ('deepseek-v4-1-flash-1017', 0.15, 0.60, 0.003, 0.15),
+        -- The 1214 update kept DeepSeek's off-peak reference rates.
+        ('deepseek-v4.1-flash-1214', 0.15, 0.60, 0.003, 0.15),
+        ('deepseek-v4-1-flash-1214', 0.15, 0.60, 0.003, 0.15),
+        ('deepseek-v4.1-flash-fast', 0.30, 1.20, 0.006, 0.30),
+        ('deepseek-v4-1-flash-fast', 0.30, 1.20, 0.006, 0.30),
         -- https://docs.mistral.ai/models/mistral-large-4-0
         ('mistral-large-4', 0.70, 2.10, 0.07, 0.70),
         ('mistral-large-4-0', 0.70, 2.10, 0.07, 0.70),
         ('mistral-small-4-119b', 0.15, 0.60, 0.015, 0.15),
+        -- https://docs.mistral.ai/models/mistral-5-flash and mistral-5-nano
+        ('mistral-5-flash', 0.21, 0.60, 0.025, 0.21),
+        ('mistral-5-0-flash', 0.21, 0.60, 0.025, 0.21),
+        ('mistral-5-nano', 0.105, 0.30, 0.0125, 0.105),
+        ('mistral-5-0-nano', 0.105, 0.30, 0.0125, 0.105),
         ('ministral-3b-latest', 0.10, 0.10, 0.01, 0.00),
         ('minimax-m3.1-flash', 0.15, 0.60, 0.015, 0.00),
         ('minimax-m3', 0.30, 1.20, 0.06, 0.30),
+        ('minimax-m4', 0.80, 3.10, 0.05, 0.80),
         ('minimax-m2.7', 0.30, 1.20, 0.06, 0.375),
         ('kimi-k3.1-pro', 2.00, 10.00, 0.20, 2.00),
         ('kimi-k3.1-pro-highspeed', 4.00, 20.00, 0.20, 4.00),
+        ('kimi-k3.1-pro-fast', 4.00, 20.00, 0.40, 4.00),
         ('kimi-k3', 3.00, 15.00, 0.30, 3.00),
         ('kimi-k3-1m', 3.00, 15.00, 0.30, 3.00),
         ('90 - kimi-k3 1m on juwels booster', 3.00, 15.00, 0.30, 3.00),
@@ -225,7 +243,10 @@ export async function migrate() {
         ('hy4-flash', 0.07, 0.281, 0.003, 0.07),
         ('muse-spark-1.3', 1.25, 4.25, 0.15, 1.25),
         ('muse-ember-1.0', 0.10, 0.50, 0.004, 0.00),
-        ('muse-wonder-1.0', 4.00, 20.00, 0.20, 0.00)
+        ('muse-ember-1.1', 0.07, 0.35, 0.002, 0.07),
+        ('muse-glimmer-1.5', 0.30, 1.20, 0.04, 0.30),
+        ('muse-wonder-1.0', 4.00, 20.00, 0.20, 0.00),
+        ('amazon-ergo-1.0', 1.10, 3.30, 0.033, 1.375)
       ON CONFLICT(model_pattern) DO UPDATE SET
         input=EXCLUDED.input, output=EXCLUDED.output, cache_read=EXCLUDED.cache_read, cache_write=EXCLUDED.cache_write
         WHERE (market_rates.input,market_rates.output,market_rates.cache_read,market_rates.cache_write)
